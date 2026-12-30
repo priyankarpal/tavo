@@ -4,7 +4,6 @@ use std::thread;
 
 use notify_rust::Notification;
 
-/// Sends a desktop notification for error conditions. Never panics.
 pub fn notify_error(summary: &str, body: &str) {
     eprintln!("tavo error: {summary}: {body}");
     let _ = Notification::new()
@@ -14,10 +13,8 @@ pub fn notify_error(summary: &str, body: &str) {
         .show();
 }
 
-/// Plays a very short, subtle sine chime asynchronously via `paplay` or `pw-cat`.
-/// Silently ignored if no player is available.
 pub fn play_cue(start: bool) {
-    let freq_hz = if start { 587.33 } else { 440.0 }; // D5 on start, A4 on stop
+    let freq_hz = if start { 587.33 } else { 440.0 };
     let duration_ms = 55;
     thread::spawn(move || {
         let pcm = generate_tone_s16le(16_000, freq_hz, duration_ms, 0.14);

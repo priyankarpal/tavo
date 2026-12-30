@@ -1,55 +1,31 @@
 # Tavo
 
-Hold a key, speak, release. Your words land in whatever app you were typing in.
+Hold **Right Ctrl**, speak, release. Your words appear wherever you are typing.
 
-Local-only, English-only push-to-talk dictation daemon for Ubuntu 24.04+ on GNOME Wayland, powered natively by [tinyasr](https://crates.io/crates/tinyasr) and [xkb-type](https://crates.io/crates/xkb-type).
+Tavo is a simple, offline voice dictation app for Ubuntu (GNOME on Wayland).
 
-## Permissions & Privacy
+## Why we built Tavo
 
-Tavo needs membership in the `input` group and access to `/dev/uinput`:
+Typing is slower than talking, and most dictation tools either send your voice to the cloud or don't work cleanly on Linux Wayland. Tavo runs completely on your computer — no account, no internet, no tracking.
 
-- **Reading `/dev/input/event*` (keyboard events)**: GNOME on Wayland does not allow normal background apps to register a bare-modifier hold-to-talk hotkey (`Right Ctrl`). Reading input events directly lets Tavo detect `Right Ctrl` held alone for 200 ms and cancel cleanly if you press any other key.
-- **Writing `/dev/uinput` (virtual keyboard)**: Stock GNOME Wayland (Mutter) does not expose the Wayland `data-control` clipboard protocols (`ext-data-control` / `wlr-data-control`), so background daemons cannot set the clipboard directly. Tavo uses `xkb-type` to type transcribed text layout-aware through a virtual keyboard (works in both GUI apps and terminals without a separate terminal mode).
+## Install
 
-Because `input` group membership grants read access to all input devices, here is what Tavo does **not** do:
-
-- **No network access.** Everything runs locally with bundled models in `/usr/lib/tavo/models`.
-- **No telemetry or accounts.**
-- **No logging by default.** Optional local audio/transcript logging is off (`debug_log = false`). When you enable it, files are written only to `~/.local/share/tavo/logs/`.
-
-## Usage
-
-- `tavo` — runs the dictation daemon (started automatically on login via `/etc/xdg/autostart/tavo.desktop`).
-- `tavo check` — verifies Wayland, `/dev/input/event*`, `/dev/uinput`, audio capture (`parec` / `pw-record`), and model files.
-
-Hold **Right Ctrl** alone for 200 ms to start recording, speak, and release to type. Pressing any other key while holding Right Ctrl cancels the utterance so Right Ctrl stays usable as a normal modifier.
-
-## Configuration
-
-Config lives at `~/.config/tavo/config.toml`:
-
-```toml
-hotkey = "KEY_RIGHTCTRL"
-hold_ms = 200
-type_delay_ms = 2
-idle_unload_secs = 300 # 0 disables unloading; lazy-loads on first dictation
-# keyboard_layout = "us" # optional override; auto-detected by default
-audio_cue = true
-debug_log = false
-model_dir = "/usr/lib/tavo/models"
-threads = 2
-```
-
-## Fetching models & building the `.deb`
+Download the latest `.deb` file from the [Releases](../../releases) page and install it:
 
 ```bash
-./scripts/fetch-models.sh
-cargo build --release
-./packaging/build-deb.sh ./models
+sudo apt install ./tavo_0.1.0_amd64.deb
 ```
 
-The model directory must contain the decompressed `.tzf` recognizer file and `silero_vad.onnx` (and optionally `tinypar.tpar`).
+Log out and log back in once, and Tavo will start automatically every time you sign in.
+
+## Use
+
+1. Click into any app.
+2. Hold **Right Ctrl** and speak.
+3. Release **Right Ctrl** — your text appears where your cursor is.
+
+*(Pressing any other key while holding Right Ctrl cancels dictation so it still works as a normal modifier.)*
 
 ## License
 
-GPL-3.0-or-later (inherited from the `tinyasr` crate on crates.io).
+GPL-3.0-or-later

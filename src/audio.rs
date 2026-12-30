@@ -6,7 +6,6 @@ use std::thread::{self, JoinHandle};
 
 use anyhow::{Context, Result, anyhow};
 
-/// 100 ms of 16 kHz mono 16-bit PCM = 1600 samples = 3200 bytes.
 const CHUNK_SAMPLES: usize = 1600;
 const CHUNK_BYTES: usize = CHUNK_SAMPLES * 2;
 
@@ -56,7 +55,6 @@ impl AudioCapture {
                     }
                 }
 
-                // Flush any remaining complete samples
                 let usable = leftover.len() - (leftover.len() % 2);
                 if usable > 0 {
                     let samples = bytes_to_i16_le(&leftover[..usable]);

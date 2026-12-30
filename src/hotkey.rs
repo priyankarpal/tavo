@@ -41,7 +41,6 @@ impl HoldToTalk {
     }
 
     pub fn on_key(&mut self, key: KeyCode, value: i32, now: Instant) -> Option<HotkeyEvent> {
-        // value: 0 = release, 1 = press, 2 = repeat
         if key == self.trigger {
             match value {
                 1 => {
@@ -61,7 +60,6 @@ impl HoldToTalk {
             return None;
         }
 
-        // Another key pressed while trigger is held cancels the utterance.
         if value == 1 {
             match self.state {
                 State::Pending { .. } => {
@@ -139,7 +137,6 @@ fn listener_loop(
             return;
         }
 
-        // Periodically rescan /dev/input for hot-plugged keyboards.
         if now.duration_since(last_scan) >= rescan_interval {
             last_scan = now;
             if let Ok(found) = scan_keyboards() {
@@ -211,7 +208,6 @@ fn is_keyboard(dev: &Device) -> bool {
     let Some(keys) = dev.supported_keys() else {
         return false;
     };
-    // A real keyboard exposes standard letter/control keys.
     keys.contains(KeyCode::KEY_A)
         && keys.contains(KeyCode::KEY_ENTER)
         && keys.contains(KeyCode::KEY_SPACE)
