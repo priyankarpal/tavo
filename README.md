@@ -32,6 +32,7 @@ Config lives at `~/.config/tavo/config.toml`:
 hotkey = "KEY_RIGHTCTRL"
 hold_ms = 200
 type_delay_ms = 2
+idle_unload_secs = 300 # 0 disables unloading; lazy-loads on first dictation
 # keyboard_layout = "us" # optional override; auto-detected by default
 audio_cue = true
 debug_log = false

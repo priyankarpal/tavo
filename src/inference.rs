@@ -1,7 +1,8 @@
 use std::fs;
-use std::path::Path;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
+use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use tinyasr::{Event, Files, Models, Options, Session, Word};
@@ -11,36 +12,43 @@ use crate::check;
 pub enum InferenceCommand {
     Start,
     AudioChunk(Vec<i16>),
-    Finish(Sender<String>),
+    Finish(Sender<Result<String, String>>),
     Cancel,
 }
 
 #[derive(Clone)]
-pub struct InferenceHandle {
-    tx: Sender<InferenceCommand>,
+struct ModelPaths {
+    asr: PathBuf,
+    vad: PathBuf,
+    para: Option<PathBuf>,
+    threads: usize,
 }
 
-impl InferenceHandle {
-    pub fn spawn(model_dir: &Path, threads: usize) -> Result<Self> {
-        let asr_path = check::find_file_with_ext(model_dir, "tzf").ok_or_else(|| {
+impl ModelPaths {
+    fn discover(model_dir: &Path, threads: usize) -> Result<Self> {
+        let asr = check::find_file_with_ext(model_dir, "tzf").ok_or_else(|| {
             anyhow!(
                 "no .tzf model file found in {} (expected en-ru-uk model pack)",
                 model_dir.display()
             )
         })?;
-        let vad_path = check::find_vad_file(model_dir).ok_or_else(|| {
-            anyhow!(
-                "no silero_vad.onnx file found in {}",
-                model_dir.display()
-            )
-        })?;
-        let para_path = check::find_file_with_ext(model_dir, "tpar");
+        let vad = check::find_vad_file(model_dir)
+            .ok_or_else(|| anyhow!("no silero_vad.onnx file found in {}", model_dir.display()))?;
+        let para = check::find_file_with_ext(model_dir, "tpar");
+        Ok(Self {
+            asr,
+            vad,
+            para,
+            threads: threads.max(1),
+        })
+    }
 
-        let asr_bytes = fs::read(&asr_path)
-            .with_context(|| format!("failed to read ASR model {}", asr_path.display()))?;
-        let vad_bytes = fs::read(&vad_path)
-            .with_context(|| format!("failed to read VAD model {}", vad_path.display()))?;
-        let para_bytes = para_path.as_ref().and_then(|p| fs::read(p).ok());
+    fn load(&self) -> Result<Models> {
+        let asr_bytes = fs::read(&self.asr)
+            .with_context(|| format!("failed to read ASR model {}", self.asr.display()))?;
+        let vad_bytes = fs::read(&self.vad)
+            .with_context(|| format!("failed to read VAD model {}", self.vad.display()))?;
+        let para_bytes = self.para.as_ref().and_then(|p| fs::read(p).ok());
 
         let mut models = Models::load(Files {
             asr: &asr_bytes,
@@ -51,12 +59,28 @@ impl InferenceHandle {
         if let Some(ref para) = para_bytes {
             let _ = models.set_para(Some(para));
         }
-        models.set_threads(threads.max(1));
+        models.set_threads(self.threads);
+        Ok(models)
+    }
+}
+
+#[derive(Clone)]
+pub struct InferenceHandle {
+    tx: Sender<InferenceCommand>,
+}
+
+impl InferenceHandle {
+    /// Validates model file paths immediately and spawns the inference thread.
+    /// Models are loaded lazily on the first utterance and unloaded after
+    /// `idle_unload_secs` of inactivity (`0` disables unloading).
+    pub fn spawn(model_dir: &Path, threads: usize, idle_unload_secs: u64) -> Result<Self> {
+        let paths = ModelPaths::discover(model_dir, threads)?;
+        let idle_timeout = (idle_unload_secs > 0).then(|| Duration::from_secs(idle_unload_secs));
 
         let (tx, rx) = mpsc::channel();
         thread::Builder::new()
             .name("tavo-inference".to_string())
-            .spawn(move || inference_loop(models, rx))
+            .spawn(move || inference_loop(paths, idle_timeout, rx))
             .context("failed to spawn inference thread")?;
 
         Ok(Self { tx })
@@ -75,7 +99,8 @@ impl InferenceHandle {
         self.tx
             .send(InferenceCommand::Finish(reply_tx))
             .context("inference thread stopped")?;
-        reply_rx.recv().context("inference thread dropped reply")
+        let res = reply_rx.recv().context("inference thread dropped reply")?;
+        res.map_err(|e| anyhow!(e))
     }
 
     pub fn cancel(&self) {
@@ -83,46 +108,93 @@ impl InferenceHandle {
     }
 }
 
-fn inference_loop(models: Models, rx: Receiver<InferenceCommand>) {
-    let mut session: Option<Session<'_>> = None;
-    let mut committed: Vec<Word> = Vec::new();
-    let mut f32_buf: Vec<f32> = Vec::with_capacity(4096);
+fn inference_loop(
+    paths: ModelPaths,
+    idle_timeout: Option<Duration>,
+    rx: Receiver<InferenceCommand>,
+) {
+    let mut models: Option<Models> = None;
+    let mut active_chunks: Vec<Vec<i16>> = Vec::new();
+    let mut pending_start = false;
+    let mut load_error: Option<String> = None;
 
-    while let Ok(cmd) = rx.recv() {
+    loop {
+        let cmd = match (models.is_some(), pending_start, idle_timeout) {
+            (true, false, Some(timeout)) => match rx.recv_timeout(timeout) {
+                Ok(cmd) => cmd,
+                Err(RecvTimeoutError::Timeout) => {
+                    models = None;
+                    active_chunks.clear();
+                    active_chunks.shrink_to_fit();
+                    eprintln!("tavo: unloaded models after idle timeout");
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            },
+            _ => match rx.recv() {
+                Ok(cmd) => cmd,
+                Err(_) => return,
+            },
+        };
+
         match cmd {
             InferenceCommand::Start => {
-                committed.clear();
-                session = Some(Session::new(&models, &["en"], Options::default()));
+                pending_start = true;
+                active_chunks.clear();
+                load_error = None;
+                if models.is_none() {
+                    match paths.load() {
+                        Ok(m) => {
+                            models = Some(m);
+                        }
+                        Err(err) => {
+                            load_error = Some(err.to_string());
+                        }
+                    }
+                }
             }
             InferenceCommand::AudioChunk(samples) => {
-                let Some(sess) = session.as_mut() else {
-                    continue;
-                };
-                f32_buf.clear();
-                f32_buf.reserve(samples.len());
-                for s in samples {
-                    f32_buf.push(s as f32 / 32768.0);
+                if pending_start {
+                    active_chunks.push(samples);
                 }
-                let events = sess.push(&f32_buf);
-                apply_events(&mut committed, events);
             }
             InferenceCommand::Finish(reply_tx) => {
-                let text = if let Some(mut sess) = session.take() {
-                    let events = sess.finish();
-                    apply_events(&mut committed, events);
-                    join_words(&committed)
+                let result = if let Some(err) = load_error.take() {
+                    Err(err)
+                } else if pending_start && let Some(ref m) = models {
+                    Ok(transcribe_utterance(m, &active_chunks))
                 } else {
-                    String::new()
+                    Ok(String::new())
                 };
-                committed.clear();
-                let _ = reply_tx.send(text);
+                pending_start = false;
+                active_chunks.clear();
+                let _ = reply_tx.send(result);
             }
             InferenceCommand::Cancel => {
-                session = None;
-                committed.clear();
+                pending_start = false;
+                load_error = None;
+                active_chunks.clear();
             }
         }
     }
+}
+
+fn transcribe_utterance(models: &Models, chunks: &[Vec<i16>]) -> String {
+    let mut sess = Session::new(models, &["en"], Options::default());
+    let mut committed: Vec<Word> = Vec::new();
+    let mut f32_buf: Vec<f32> = Vec::new();
+
+    for samples in chunks {
+        f32_buf.clear();
+        f32_buf.reserve(samples.len());
+        for &s in samples {
+            f32_buf.push(s as f32 / 32768.0);
+        }
+        apply_events(&mut committed, sess.push(&f32_buf));
+    }
+
+    apply_events(&mut committed, sess.finish());
+    join_words(&committed)
 }
 
 fn apply_events(committed: &mut Vec<Word>, events: Vec<Event>) {
@@ -186,10 +258,10 @@ mod tests {
         let model_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("models");
         let rss_before = read_vm_rss_kb();
         let t0 = Instant::now();
-        let handle = InferenceHandle::spawn(&model_dir, 4).expect("spawn inference");
-        let load_ms = t0.elapsed().as_millis();
-        let rss_after = read_vm_rss_kb();
-        println!("model load: {load_ms}ms, RSS before: {rss_before} KB, after: {rss_after} KB (delta: {} KB)", rss_after.saturating_sub(rss_before));
+        let handle = InferenceHandle::spawn(&model_dir, 4, 300).expect("spawn inference");
+        let spawn_ms = t0.elapsed().as_millis();
+        let rss_idle = read_vm_rss_kb();
+        println!("lazy spawn: {spawn_ms}ms, RSS before: {rss_before} KB, idle: {rss_idle} KB");
 
         handle.start();
         if let Ok(wav_path) = std::env::var("TAVO_TEST_WAV") {
@@ -200,14 +272,18 @@ mod tests {
                 handle.push_audio(chunk.to_vec());
             }
             let text = handle.finish().expect("finish transcription");
-            println!("transcribed in {}ms: {:?}", t_inf.elapsed().as_millis(), text);
+            println!(
+                "transcribed in {}ms (RSS loaded: {} KB): {:?}",
+                t_inf.elapsed().as_millis(),
+                read_vm_rss_kb(),
+                text
+            );
         } else {
-            // Feed 1s of silence as a smoke test
             for _ in 0..10 {
                 handle.push_audio(vec![0i16; 1600]);
             }
             let text = handle.finish().expect("finish silence");
-            println!("silence transcription: {:?}", text);
+            println!("silence transcription (RSS loaded: {} KB): {:?}", read_vm_rss_kb(), text);
         }
     }
 

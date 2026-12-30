@@ -94,10 +94,11 @@ pub fn run_check() -> Result<()> {
     // Config summary
     println!();
     println!(
-        "Config: hotkey={}, hold_ms={}ms, type_delay_ms={}ms, keyboard_layout={}, audio_cue={}, debug_log={}, threads={}",
+        "Config: hotkey={}, hold_ms={}ms, type_delay_ms={}ms, idle_unload_secs={}s, keyboard_layout={}, audio_cue={}, debug_log={}, threads={}",
         cfg.hotkey,
         cfg.hold_ms,
         cfg.type_delay_ms,
+        cfg.idle_unload_secs,
         cfg.keyboard_layout.as_deref().unwrap_or("auto"),
         cfg.audio_cue,
         cfg.debug_log,

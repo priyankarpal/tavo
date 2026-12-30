@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_HOTKEY: &str = "KEY_RIGHTCTRL";
 pub const DEFAULT_HOLD_MS: u64 = 200;
 pub const DEFAULT_TYPE_DELAY_MS: u64 = 2;
+pub const DEFAULT_IDLE_UNLOAD_SECS: u64 = 300;
 pub const DEFAULT_MODEL_DIR: &str = "/usr/lib/tavo/models";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -18,6 +19,7 @@ pub struct Config {
     pub hotkey: String,
     pub hold_ms: u64,
     pub type_delay_ms: u64,
+    pub idle_unload_secs: u64,
     pub keyboard_layout: Option<String>,
     pub audio_cue: bool,
     pub debug_log: bool,
@@ -34,6 +36,7 @@ impl Default for Config {
             hotkey: DEFAULT_HOTKEY.to_string(),
             hold_ms: DEFAULT_HOLD_MS,
             type_delay_ms: DEFAULT_TYPE_DELAY_MS,
+            idle_unload_secs: DEFAULT_IDLE_UNLOAD_SECS,
             keyboard_layout: None,
             audio_cue: true,
             debug_log: false,
