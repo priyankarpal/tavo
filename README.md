@@ -2,7 +2,7 @@
 
 Hold **Right Ctrl**, speak, release. Your words appear wherever you are typing.
 
-Tavo is a simple, offline voice dictation app for Ubuntu (GNOME on Wayland).
+Tavo is a simple, offline voice dictation app for Linux (GNOME on Wayland).
 
 ## Why we built Tavo
 
