@@ -6,7 +6,9 @@ Tavo is a simple, offline voice dictation app for Linux, powered by TinyASR (`en
 
 ## Demo
 
-[![Tavo demo video](https://img.youtube.com/vi/l9lXAf8-vkM/maxresdefault.jpg)](https://youtu.be/l9lXAf8-vkM)
+[![Watch the Tavo demo video on YouTube](./docs/images/demo-thumbnail.jpg)](https://youtu.be/l9lXAf8-vkM)
+
+[Watch the demo on YouTube](https://youtu.be/l9lXAf8-vkM)
 
 ## Why we built Tavo
 
