@@ -9,12 +9,20 @@ if [ "$1" = "configure" ]; then
         udevadm control --reload-rules 2>/dev/null || true
         udevadm trigger --subsystem-match=misc --sysname-match=uinput 2>/dev/null || true
     fi
+
+    TARGET_USER=""
     if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
-        if id "$SUDO_USER" >/dev/null 2>&1; then
-            usermod -aG input "$SUDO_USER" || true
-            echo "tavo: added $SUDO_USER to the 'input' group."
-            echo "tavo: log out and back in for hotkey and /dev/uinput permissions to take effect."
-        fi
+        TARGET_USER="$SUDO_USER"
+    elif [ -n "$PKEXEC_UID" ] && [ "$PKEXEC_UID" != "0" ]; then
+        TARGET_USER="$(id -nu "$PKEXEC_UID" 2>/dev/null || true)"
+    fi
+
+    if [ -n "$TARGET_USER" ] && id "$TARGET_USER" >/dev/null 2>&1; then
+        usermod -aG input "$TARGET_USER" || true
+        echo "tavo: added $TARGET_USER to the 'input' group."
+        echo "tavo: log out and back in for hotkey and /dev/uinput permissions to take effect."
+    elif [ -z "$TARGET_USER" ]; then
+        echo "tavo: run 'sudo usermod -aG input \$USER' and log out/in to enable hotkey and /dev/uinput access."
     fi
 fi
 
