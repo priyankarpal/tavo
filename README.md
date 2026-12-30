@@ -2,7 +2,7 @@
 
 Hold **Right Ctrl**, speak, release. Your words appear wherever you are typing.
 
-Tavo is a simple, offline voice dictation app for Linux (GNOME on Wayland).
+Tavo is a simple, offline voice dictation app for Linux, powered by TinyASR (`en-ru-uk`).
 
 ## Why we built Tavo
 
@@ -28,4 +28,4 @@ Log out and log back in once, and Tavo will start automatically every time you s
 
 ## License
 
-GPL-3.0-or-later
+[LICENSE.md](./LICENSE)
