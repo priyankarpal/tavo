@@ -1,0 +1,160 @@
+use std::env;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use anyhow::Result;
+
+use crate::config::Config;
+
+pub fn run_check() -> Result<()> {
+    let cfg = Config::load()?;
+    let mut ok_all = true;
+
+    println!("Tavo system check");
+    println!("-----------------");
+
+    // Wayland
+    let wayland = env::var("WAYLAND_DISPLAY").unwrap_or_default();
+    let session = env::var("XDG_SESSION_TYPE").unwrap_or_default();
+    let wayland_ok = !wayland.is_empty();
+    ok_all &= wayland_ok;
+    report(
+        wayland_ok,
+        "Wayland display",
+        if wayland_ok {
+            format!("{wayland} (session={session})")
+        } else {
+            "WAYLAND_DISPLAY is unset".to_string()
+        },
+    );
+
+    // /dev/input readability
+    let readable_events = count_readable_event_devices();
+    let input_ok = readable_events > 0;
+    ok_all &= input_ok;
+    report(
+        input_ok,
+        "/dev/input/event*",
+        if input_ok {
+            format!("{readable_events} readable event device(s)")
+        } else {
+            "none readable (add user to `input` group and log out/in)".to_string()
+        },
+    );
+
+    // /dev/uinput writability
+    let uinput_path = Path::new("/dev/uinput");
+    let uinput_ok = fs::OpenOptions::new().write(true).open(uinput_path).is_ok();
+    ok_all &= uinput_ok;
+    report(
+        uinput_ok,
+        "/dev/uinput",
+        if uinput_ok {
+            "writable".to_string()
+        } else {
+            "not writable (check udev rule 99-tavo-uinput.rules and `input` group)".to_string()
+        },
+    );
+
+    // Audio recorders
+    let has_parec = command_exists("parec");
+    let has_pw_record = command_exists("pw-record");
+    let audio_ok = has_parec || has_pw_record;
+    ok_all &= audio_ok;
+    report(
+        audio_ok,
+        "Audio capture",
+        format!("parec={has_parec}, pw-record={has_pw_record}"),
+    );
+
+    // Model files
+    let model_dir = &cfg.model_dir;
+    let asr_file = find_file_with_ext(model_dir, "tzf");
+    let vad_file = find_vad_file(model_dir);
+    let model_ok = asr_file.is_some() && vad_file.is_some();
+    ok_all &= model_ok;
+    report(
+        model_ok,
+        "Models",
+        format!(
+            "dir={}, asr={}, vad={}",
+            model_dir.display(),
+            asr_file
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "MISSING".into()),
+            vad_file
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "MISSING".into()),
+        ),
+    );
+
+    // Config summary
+    println!();
+    println!(
+        "Config: hotkey={}, hold_ms={}ms, type_delay_ms={}ms, keyboard_layout={}, audio_cue={}, debug_log={}, threads={}",
+        cfg.hotkey,
+        cfg.hold_ms,
+        cfg.type_delay_ms,
+        cfg.keyboard_layout.as_deref().unwrap_or("auto"),
+        cfg.audio_cue,
+        cfg.debug_log,
+        cfg.threads
+    );
+
+    if ok_all {
+        println!("\nAll checks passed.");
+    } else {
+        println!("\nSome checks failed. See messages above.");
+    }
+    Ok(())
+}
+
+fn report(ok: bool, label: &str, detail: String) {
+    let tag = if ok { "OK  " } else { "FAIL" };
+    println!("[{tag}] {label}: {detail}");
+}
+
+fn count_readable_event_devices() -> usize {
+    let Ok(entries) = fs::read_dir("/dev/input") else {
+        return 0;
+    };
+    entries
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.file_name()
+                .to_str()
+                .is_some_and(|n| n.starts_with("event"))
+        })
+        .filter(|e| fs::File::open(e.path()).is_ok())
+        .count()
+}
+
+fn command_exists(name: &str) -> bool {
+    Command::new("which")
+        .arg(name)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+pub fn find_file_with_ext(dir: &Path, ext: &str) -> Option<std::path::PathBuf> {
+    let entries = fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some(ext) {
+            return Some(path);
+        }
+    }
+    None
+}
+
+pub fn find_vad_file(dir: &Path) -> Option<std::path::PathBuf> {
+    let preferred = dir.join("silero_vad.onnx");
+    if preferred.is_file() {
+        return Some(preferred);
+    }
+    find_file_with_ext(dir, "onnx")
+}
