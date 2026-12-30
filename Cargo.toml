@@ -1,0 +1,17 @@
+[package]
+name = "tavo"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Local-only push-to-talk dictation daemon for GNOME on Wayland"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+evdev = "0.13.2"
+notify-rust = "4.19.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tinyasr = "=0.1.0"
+toml = "0.8"
+xkb-type = "0.3.1"
