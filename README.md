@@ -4,6 +4,10 @@ Hold **Right Ctrl**, speak, release. Your words appear wherever you are typing.
 
 Tavo is a simple, offline voice dictation app for Linux, powered by TinyASR (`en-ru-uk`).
 
+## Demo
+
+[![Tavo demo video](https://img.youtube.com/vi/l9lXAf8-vkM/maxresdefault.jpg)](https://youtu.be/l9lXAf8-vkM)
+
 ## Why we built Tavo
 
 Typing is slower than talking, and most dictation tools either send your voice to the cloud or don't work cleanly on Linux Wayland. Tavo runs completely on your computer — no account, no internet, no tracking.
