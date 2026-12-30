@@ -28,4 +28,4 @@ Log out and log back in once, and Tavo will start automatically every time you s
 
 ## License
 
-GPL-3.0-or-later
+[LICENSE.md](./LICENSE)
