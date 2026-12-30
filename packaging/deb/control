@@ -1,0 +1,10 @@
+Package: tavo
+Version: 0.1.0
+Section: utils
+Priority: optional
+Architecture: amd64
+Depends: libc6, libxkbcommon0, pipewire-pulse | pipewire-bin
+Maintainer: Tavo Maintainers <tavo@localhost>
+Description: Local-only push-to-talk dictation for GNOME on Wayland
+ Hold Right Ctrl, speak, release. Words are transcribed offline using tinyasr
+ and typed into the focused window.

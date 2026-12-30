@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tavo Dictation
+Comment=Local push-to-talk dictation daemon
+Exec=/usr/bin/tavo
+Terminal=false
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=GNOME;ubuntu:GNOME;
