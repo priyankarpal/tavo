@@ -14,10 +14,11 @@ pub fn run_daemon() -> Result<()> {
     let cfg = Config::load()?;
     let trigger = hotkey::parse_key(&cfg.hotkey)?;
 
-    let inference = match InferenceHandle::spawn(&cfg.model_dir, cfg.threads) {
+    let inference = match InferenceHandle::spawn(&cfg.model_dir, cfg.threads, cfg.idle_unload_secs)
+    {
         Ok(h) => h,
         Err(err) => {
-            feedback::notify_error("Tavo failed to load models", &err.to_string());
+            feedback::notify_error("Tavo failed to initialize models", &err.to_string());
             return Err(err);
         }
     };
