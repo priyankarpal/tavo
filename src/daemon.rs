@@ -47,7 +47,6 @@ pub fn run_daemon() -> Result<()> {
     while let Ok(event) = hk_rx.recv() {
         match event {
             HotkeyEvent::Start => {
-                // Re-read config on each utterance so toggles take effect immediately.
                 let live_cfg = Config::load().unwrap_or_else(|_| cfg.clone());
                 inference.start();
                 let inf_clone = inference.clone();

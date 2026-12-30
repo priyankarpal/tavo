@@ -14,7 +14,6 @@ pub fn run_check() -> Result<()> {
     println!("Tavo system check");
     println!("-----------------");
 
-    // Wayland
     let wayland = env::var("WAYLAND_DISPLAY").unwrap_or_default();
     let session = env::var("XDG_SESSION_TYPE").unwrap_or_default();
     let wayland_ok = !wayland.is_empty();
@@ -29,7 +28,6 @@ pub fn run_check() -> Result<()> {
         },
     );
 
-    // /dev/input readability
     let readable_events = count_readable_event_devices();
     let input_ok = readable_events > 0;
     ok_all &= input_ok;
@@ -43,7 +41,6 @@ pub fn run_check() -> Result<()> {
         },
     );
 
-    // /dev/uinput writability
     let uinput_path = Path::new("/dev/uinput");
     let uinput_ok = fs::OpenOptions::new().write(true).open(uinput_path).is_ok();
     ok_all &= uinput_ok;
@@ -57,7 +54,6 @@ pub fn run_check() -> Result<()> {
         },
     );
 
-    // Audio recorders
     let has_parec = command_exists("parec");
     let has_pw_record = command_exists("pw-record");
     let audio_ok = has_parec || has_pw_record;
@@ -68,7 +64,6 @@ pub fn run_check() -> Result<()> {
         format!("parec={has_parec}, pw-record={has_pw_record}"),
     );
 
-    // Model files
     let model_dir = &cfg.model_dir;
     let asr_file = find_file_with_ext(model_dir, "tzf");
     let vad_file = find_vad_file(model_dir);
@@ -91,7 +86,6 @@ pub fn run_check() -> Result<()> {
         ),
     );
 
-    // Config summary
     println!();
     println!(
         "Config: hotkey={}, hold_ms={}ms, type_delay_ms={}ms, idle_unload_secs={}s, keyboard_layout={}, audio_cue={}, debug_log={}, threads={}",

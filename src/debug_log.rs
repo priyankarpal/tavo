@@ -68,8 +68,8 @@ fn write_wav_i16_mono(path: &Path, sample_rate: u32, samples: &[i16]) -> Result<
     f.write_all(&riff_len.to_le_bytes())?;
     f.write_all(b"WAVE")?;
     f.write_all(b"fmt ")?;
-    f.write_all(&16u32.to_le_bytes())?; // PCM chunk size
-    f.write_all(&1u16.to_le_bytes())?; // PCM format
+    f.write_all(&16u32.to_le_bytes())?;
+    f.write_all(&1u16.to_le_bytes())?;
     f.write_all(&num_channels.to_le_bytes())?;
     f.write_all(&sample_rate.to_le_bytes())?;
     f.write_all(&byte_rate.to_le_bytes())?;
@@ -91,7 +91,7 @@ mod tests {
     fn writes_valid_wav_and_jsonl() {
         let dir = std::env::temp_dir().join(format!("tavo-log-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let samples = vec![0i16; 1600]; // 100ms
+        let samples = vec![0i16; 1600];
         write_utterance_to(&dir, &samples, "hello world").unwrap();
 
         let jsonl = fs::read_to_string(dir.join("transcripts.jsonl")).unwrap();
