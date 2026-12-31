@@ -26,6 +26,14 @@ jobs:
 
       - name: Cache cargo dependencies
         uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "release-deb"
+
+      - name: Cache TinyASR models
+        uses: actions/cache@v4
+        with:
+          path: ./models
+          key: models-${{ hashFiles('scripts/fetch-models.sh') }}
 
       - name: Fetch TinyASR models from Hugging Face
         run: ./scripts/fetch-models.sh ./models
@@ -40,7 +48,7 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           if [[ ! "$VERSION" =~ ^[0-9] ]]; then
-            VERSION="0.1.1"
+            VERSION="0.1.3"
           fi
           TAVO_VERSION="$VERSION" ./packaging/build-deb.sh ./models
           ARCH="$(dpkg --print-architecture)"

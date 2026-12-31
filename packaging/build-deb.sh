@@ -2,7 +2,7 @@
 set -euo pipefail
 
 MODEL_DIR="${1:-}"
-VERSION="${TAVO_VERSION:-0.1.1}"
+VERSION="${TAVO_VERSION:-0.1.3}"
 ARCH="$(dpkg --print-architecture)"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 STAGE_DIR="$ROOT_DIR/target/deb/tavo_${VERSION}_${ARCH}"
