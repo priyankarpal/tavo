@@ -32,3 +32,20 @@ Description: Local-only push-to-talk dictation for GNOME on Wayland
  Hold Right Ctrl, speak, release. Words are transcribed offline using tinyasr
  and typed into the focused window.
 
+Package: tavo
+Version: 0.1.4
+Architecture: amd64
+Maintainer: Priyankar Pal <88102392+priyankarpal@users.noreply.github.com>
+Depends: libc6, libxkbcommon0, pipewire-pulse | pipewire-bin
+Filename: pool/main/t/tavo/tavo_0.1.4_amd64.deb
+Size: 37293240
+MD5sum: 07a0f7b9111366ccd9928daca733b7af
+SHA1: a04a95e1a1729fe429e7b83766adf5b770d3a09f
+SHA256: 4bc8d696f8fb1420fb0dd8c79120ae0e1e37847b4a7ea7380a56117aa5a9570c
+Section: utils
+Priority: optional
+Homepage: https://github.com/priyankarpal/tavo
+Description: Local-only push-to-talk dictation for GNOME on Wayland
+ Hold Right Ctrl, speak, release. Words are transcribed offline using tinyasr
+ and typed into the focused window.
+
