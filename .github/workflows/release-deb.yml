@@ -58,3 +58,82 @@ jobs:
         with:
           files: target/deb/*.deb
           generate_release_notes: true
+
+  publish-apt:
+    needs: build-deb
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download .deb artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: tavo-deb
+          path: incoming-debs
+
+      - name: Install APT packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev apt-utils gnupg
+
+      - name: Import GPG key
+        id: gpg
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          if [[ -z "$GPG_PRIVATE_KEY" ]]; then
+            echo "::error::Missing GPG_PRIVATE_KEY secret. Generate a GPG key and add it to repository secrets to enable APT publishing."
+            exit 1
+          fi
+          IMPORT_ARGS=(--batch --import)
+          if [[ -n "$GPG_PASSPHRASE" ]]; then
+            IMPORT_ARGS+=(--pinentry-mode loopback --passphrase "$GPG_PASSPHRASE")
+          fi
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg "${IMPORT_ARGS[@]}"
+          KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')"
+          if [[ -z "$KEY_ID" ]]; then
+            echo "::error::Failed to read GPG key fingerprint after import."
+            exit 1
+          fi
+          echo "key_id=$KEY_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push APT repository to gh-pages
+        env:
+          GPG_KEY_ID: ${{ steps.gpg.outputs.key_id }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          REPO_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+          APT_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mapfile -t VERSIONED_DEBS < <(find incoming-debs -maxdepth 1 -name "tavo_${VERSION}_*.deb" | sort)
+          if [[ ${#VERSIONED_DEBS[@]} -eq 0 ]]; then
+            echo "::error::No versioned .deb files found for version ${VERSION} in incoming-debs/"
+            ls -la incoming-debs
+            exit 1
+          fi
+
+          rm -rf gh-pages-repo
+          if git ls-remote --exit-code --heads "$REPO_URL" gh-pages >/dev/null 2>&1; then
+            git clone --depth 1 --branch gh-pages "$REPO_URL" gh-pages-repo
+          else
+            mkdir gh-pages-repo
+            git -C gh-pages-repo init -b gh-pages
+            git -C gh-pages-repo remote add origin "$REPO_URL"
+          fi
+
+          ./scripts/build-apt-repo.sh gh-pages-repo "${VERSIONED_DEBS[@]}"
+
+          git -C gh-pages-repo config user.name "github-actions[bot]"
+          git -C gh-pages-repo config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C gh-pages-repo add -A
+          if git -C gh-pages-repo diff --cached --quiet; then
+            echo "APT repository already up to date."
+            exit 0
+          fi
+          git -C gh-pages-repo commit -m "Publish tavo ${VERSION} to APT repository"
+          git -C gh-pages-repo push origin gh-pages
