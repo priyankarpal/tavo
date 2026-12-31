@@ -1,0 +1,32 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "remove" ]; then
+    if command -v systemctl >/dev/null 2>&1; then
+        TARGET_USER=""
+        if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
+            TARGET_USER="$SUDO_USER"
+        elif [ -n "$PKEXEC_UID" ] && [ "$PKEXEC_UID" != "0" ]; then
+            TARGET_USER="$(id -nu "$PKEXEC_UID" 2>/dev/null || true)"
+        fi
+
+        if [ -n "$TARGET_USER" ] && id "$TARGET_USER" >/dev/null 2>&1; then
+            TARGET_UID="$(id -u "$TARGET_USER" 2>/dev/null || true)"
+            if [ -n "$TARGET_UID" ] && [ -d "/run/user/$TARGET_UID" ]; then
+                if command -v runuser >/dev/null 2>&1; then
+                    runuser -u "$TARGET_USER" -- env \
+                        XDG_RUNTIME_DIR="/run/user/$TARGET_UID" \
+                        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+                        systemctl --user stop tavo.service >/dev/null 2>&1 || true
+                else
+                    su -s /bin/sh "$TARGET_USER" -c \
+                        "XDG_RUNTIME_DIR=/run/user/$TARGET_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TARGET_UID/bus systemctl --user stop tavo.service" >/dev/null 2>&1 || true
+                fi
+            fi
+        fi
+
+        systemctl --global disable tavo.service >/dev/null 2>&1 || true
+    fi
+fi
+
+exit 0

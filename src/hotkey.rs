@@ -108,7 +108,7 @@ pub fn spawn_hotkey_listener(
     let initial = scan_keyboards()?;
     if initial.is_empty() {
         return Err(anyhow!(
-            "no readable keyboard devices in /dev/input/event* (is your user in the `input` group?)"
+            "no readable keyboard devices in /dev/input/event* (check udev rule 70-tavo-uinput.rules)"
         ));
     }
 

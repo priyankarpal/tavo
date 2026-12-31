@@ -1,0 +1,14 @@
+[Unit]
+Description=Tavo local push-to-talk dictation daemon
+Documentation=https://github.com/priyankarpal/tavo
+PartOf=graphical-session.target
+After=graphical-session.target pipewire.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/tavo
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

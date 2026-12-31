@@ -20,7 +20,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Check system prerequisites (Wayland, input group, uinput, audio, models)
+    /// Check system prerequisites (Wayland, input devices, uinput, audio, models)
     Check,
 }
 

@@ -7,22 +7,62 @@ if [ "$1" = "configure" ]; then
     fi
     if command -v udevadm >/dev/null 2>&1; then
         udevadm control --reload-rules 2>/dev/null || true
-        udevadm trigger --subsystem-match=misc --sysname-match=uinput 2>/dev/null || true
+        udevadm trigger --action=change --subsystem-match=misc --sysname-match=uinput 2>/dev/null || true
+        udevadm trigger --action=change --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1 2>/dev/null || true
     fi
 
-    TARGET_USER=""
-    if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
-        TARGET_USER="$SUDO_USER"
-    elif [ -n "$PKEXEC_UID" ] && [ "$PKEXEC_UID" != "0" ]; then
-        TARGET_USER="$(id -nu "$PKEXEC_UID" 2>/dev/null || true)"
-    fi
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl --global enable tavo.service >/dev/null 2>&1 || true
 
-    if [ -n "$TARGET_USER" ] && id "$TARGET_USER" >/dev/null 2>&1; then
-        usermod -aG input "$TARGET_USER" || true
-        echo "tavo: added $TARGET_USER to the 'input' group."
-        echo "tavo: log out and back in for hotkey and /dev/uinput permissions to take effect."
-    elif [ -z "$TARGET_USER" ]; then
-        echo "tavo: run 'sudo usermod -aG input \$USER' and log out/in to enable hotkey and /dev/uinput access."
+        TARGET_USER=""
+        if [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != "root" ]; then
+            TARGET_USER="$SUDO_USER"
+        elif [ -n "$PKEXEC_UID" ] && [ "$PKEXEC_UID" != "0" ]; then
+            TARGET_USER="$(id -nu "$PKEXEC_UID" 2>/dev/null || true)"
+        fi
+
+        if [ -n "$TARGET_USER" ] && id "$TARGET_USER" >/dev/null 2>&1; then
+            # Stop any unmanaged tavo process from an earlier XDG autostart install
+            if command -v pkill >/dev/null 2>&1; then
+                pkill -u "$TARGET_USER" -x tavo >/dev/null 2>&1 || true
+            fi
+
+            TARGET_UID="$(id -u "$TARGET_USER" 2>/dev/null || true)"
+            if [ -n "$TARGET_UID" ] && [ -d "/run/user/$TARGET_UID" ]; then
+                STARTED=0
+                if command -v runuser >/dev/null 2>&1; then
+                    runuser -u "$TARGET_USER" -- env \
+                        XDG_RUNTIME_DIR="/run/user/$TARGET_UID" \
+                        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+                        systemctl --user daemon-reload >/dev/null 2>&1 || true
+                    if runuser -u "$TARGET_USER" -- env \
+                        XDG_RUNTIME_DIR="/run/user/$TARGET_UID" \
+                        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+                        systemctl --user restart tavo.service >/dev/null 2>&1; then
+                        STARTED=1
+                    fi
+                else
+                    su -s /bin/sh "$TARGET_USER" -c \
+                        "XDG_RUNTIME_DIR=/run/user/$TARGET_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TARGET_UID/bus systemctl --user daemon-reload" >/dev/null 2>&1 || true
+                    if su -s /bin/sh "$TARGET_USER" -c \
+                        "XDG_RUNTIME_DIR=/run/user/$TARGET_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TARGET_UID/bus systemctl --user restart tavo.service" >/dev/null 2>&1; then
+                        STARTED=1
+                    fi
+                fi
+
+                if [ "$STARTED" = "1" ]; then
+                    echo "tavo: started tavo.service for $TARGET_USER — ready to use, no logout required."
+                else
+                    echo "tavo: enabled tavo.service; run 'systemctl --user start tavo.service' to start now."
+                fi
+            else
+                echo "tavo: enabled tavo.service — it will start automatically on your next sign-in."
+            fi
+        else
+            echo "tavo: enabled tavo.service — run 'systemctl --user start tavo.service' to start now."
+        fi
+    else
+        echo "tavo: udev rules updated; run 'tavo &' to start now."
     fi
 fi
 

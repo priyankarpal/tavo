@@ -22,7 +22,7 @@ Download the latest `.deb` file from the [Releases](../../releases) page and ins
 sudo apt install ./tavo_0.1.0_amd64.deb
 ```
 
-Log out and log back in once, and Tavo will start automatically every time you sign in.
+No logout required — Tavo starts automatically right after install and every time you sign in.
 
 ## Use
 
