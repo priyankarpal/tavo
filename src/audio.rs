@@ -1,7 +1,5 @@
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 
 use anyhow::{Context, Result, anyhow};
@@ -10,7 +8,6 @@ const CHUNK_SAMPLES: usize = 1600;
 const CHUNK_BYTES: usize = CHUNK_SAMPLES * 2;
 
 pub struct AudioCapture {
-    stop_flag: Arc<AtomicBool>,
     child: Child,
     reader: Option<JoinHandle<Vec<i16>>>,
 }
@@ -26,9 +23,6 @@ impl AudioCapture {
             .take()
             .ok_or_else(|| anyhow!("audio recorder stdout pipe unavailable"))?;
 
-        let stop_flag = Arc::new(AtomicBool::new(false));
-        let stop_reader = Arc::clone(&stop_flag);
-
         let reader = thread::Builder::new()
             .name("tavo-audio".to_string())
             .spawn(move || {
@@ -36,7 +30,7 @@ impl AudioCapture {
                 let mut buf = vec![0u8; CHUNK_BYTES];
                 let mut leftover = Vec::new();
 
-                while !stop_reader.load(Ordering::Relaxed) {
+                loop {
                     match stdout.read(&mut buf) {
                         Ok(0) => break,
                         Ok(n) => {
@@ -69,14 +63,12 @@ impl AudioCapture {
             .context("failed to spawn audio reader thread")?;
 
         Ok(Self {
-            stop_flag,
             child,
             reader: Some(reader),
         })
     }
 
     pub fn stop(mut self) -> Vec<i16> {
-        self.stop_flag.store(true, Ordering::Relaxed);
         let _ = self.child.kill();
         let _ = self.child.wait();
         if let Some(handle) = self.reader.take() {
@@ -125,7 +117,9 @@ fn spawn_recorder() -> Result<Child> {
 
 fn bytes_to_i16_le(bytes: &[u8]) -> Vec<i16> {
     bytes
-        .chunks_exact(2)
-        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| i16::from_le_bytes(*b))
         .collect()
 }
