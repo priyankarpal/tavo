@@ -114,7 +114,7 @@ fn inference_loop(
     rx: Receiver<InferenceCommand>,
 ) {
     let mut models: Option<Models> = None;
-    let mut active_chunks: Vec<Vec<i16>> = Vec::new();
+    let mut f32_buf: Vec<f32> = Vec::new();
     let mut pending_start = false;
     let mut load_error: Option<String> = None;
 
@@ -124,8 +124,9 @@ fn inference_loop(
                 Ok(cmd) => cmd,
                 Err(RecvTimeoutError::Timeout) => {
                     models = None;
-                    active_chunks.clear();
-                    active_chunks.shrink_to_fit();
+                    f32_buf.clear();
+                    f32_buf.shrink_to_fit();
+                    trim_heap();
                     eprintln!("tavo: unloaded models after idle timeout");
                     continue;
                 }
@@ -137,65 +138,109 @@ fn inference_loop(
             },
         };
 
-        match cmd {
-            InferenceCommand::Start => {
-                pending_start = true;
-                active_chunks.clear();
-                load_error = None;
-                if models.is_none() {
-                    match paths.load() {
-                        Ok(m) => {
-                            models = Some(m);
+        let mut next_cmd = Some(cmd);
+        while let Some(current) = next_cmd.take() {
+            match current {
+                InferenceCommand::Start => {
+                    pending_start = true;
+                    load_error = None;
+                    if models.is_none() {
+                        match paths.load() {
+                            Ok(m) => {
+                                models = Some(m);
+                                trim_heap();
+                            }
+                            Err(err) => {
+                                load_error = Some(err.to_string());
+                            }
                         }
-                        Err(err) => {
-                            load_error = Some(err.to_string());
+                    }
+                    if let Some(ref m) = models {
+                        pending_start = false;
+                        match stream_session(m, &mut f32_buf, &rx) {
+                            SessionExit::Done => {}
+                            SessionExit::Restart => next_cmd = Some(InferenceCommand::Start),
+                            SessionExit::Disconnected => return,
                         }
                     }
                 }
-            }
-            InferenceCommand::AudioChunk(samples) => {
-                if pending_start {
-                    active_chunks.push(samples);
+                InferenceCommand::AudioChunk(_) => {}
+                InferenceCommand::Finish(reply_tx) => {
+                    let result = match load_error.take() {
+                        Some(err) => Err(err),
+                        None => Ok(String::new()),
+                    };
+                    pending_start = false;
+                    let _ = reply_tx.send(result);
+                }
+                InferenceCommand::Cancel => {
+                    pending_start = false;
+                    load_error = None;
                 }
             }
-            InferenceCommand::Finish(reply_tx) => {
-                let result = if let Some(err) = load_error.take() {
-                    Err(err)
-                } else if pending_start && let Some(ref m) = models {
-                    Ok(transcribe_utterance(m, &active_chunks))
-                } else {
-                    Ok(String::new())
-                };
-                pending_start = false;
-                active_chunks.clear();
-                let _ = reply_tx.send(result);
-            }
-            InferenceCommand::Cancel => {
-                pending_start = false;
-                load_error = None;
-                active_chunks.clear();
-            }
         }
     }
 }
 
-fn transcribe_utterance(models: &Models, chunks: &[Vec<i16>]) -> String {
+enum SessionExit {
+    Done,
+    Restart,
+    Disconnected,
+}
+
+fn stream_session(
+    models: &Models,
+    f32_buf: &mut Vec<f32>,
+    rx: &Receiver<InferenceCommand>,
+) -> SessionExit {
     let mut sess = Session::new(models, &["en"], Options::default());
     let mut committed: Vec<Word> = Vec::new();
-    let mut f32_buf: Vec<f32> = Vec::new();
 
-    for samples in chunks {
-        f32_buf.clear();
-        f32_buf.reserve(samples.len());
-        for &s in samples {
-            f32_buf.push(s as f32 / 32768.0);
+    loop {
+        match rx.recv() {
+            Ok(InferenceCommand::AudioChunk(samples)) => {
+                f32_buf.clear();
+                f32_buf.reserve(samples.len());
+                for &s in &samples {
+                    f32_buf.push(s as f32 / 32768.0);
+                }
+                apply_events(&mut committed, sess.push(f32_buf));
+            }
+            Ok(InferenceCommand::Finish(reply_tx)) => {
+                apply_events(&mut committed, sess.finish());
+                let text = join_words(&committed);
+                f32_buf.clear();
+                f32_buf.shrink_to_fit();
+                let _ = reply_tx.send(Ok(text));
+                return SessionExit::Done;
+            }
+            Ok(InferenceCommand::Cancel) => {
+                f32_buf.clear();
+                f32_buf.shrink_to_fit();
+                return SessionExit::Done;
+            }
+            Ok(InferenceCommand::Start) => {
+                return SessionExit::Restart;
+            }
+            Err(_) => return SessionExit::Disconnected,
         }
-        apply_events(&mut committed, sess.push(&f32_buf));
     }
-
-    apply_events(&mut committed, sess.finish());
-    join_words(&committed)
 }
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn trim_heap() {
+    unsafe extern "C" {
+        fn malloc_trim(pad: usize) -> i32;
+    }
+    // SAFETY: `malloc_trim(0)` takes no pointers and has no preconditions in glibc;
+    // it asks the allocator to release free heap pages back to the OS.
+    unsafe {
+        let _ = malloc_trim(0);
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn trim_heap() {}
 
 fn apply_events(committed: &mut Vec<Word>, events: Vec<Event>) {
     for ev in events {
@@ -311,8 +356,10 @@ mod tests {
             let data_end = data_start.saturating_add(sz).min(bytes.len());
             if id == b"data" {
                 return Ok(bytes[data_start..data_end]
-                    .chunks_exact(2)
-                    .map(|b| i16::from_le_bytes([b[0], b[1]]))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|b| i16::from_le_bytes(*b))
                     .collect());
             }
             pos = data_start + sz + (sz % 2);
