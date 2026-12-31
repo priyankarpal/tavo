@@ -43,6 +43,8 @@ jobs:
             VERSION="0.1.1"
           fi
           TAVO_VERSION="$VERSION" ./packaging/build-deb.sh ./models
+          ARCH="$(dpkg --print-architecture)"
+          cp "target/deb/tavo_${VERSION}_${ARCH}.deb" "target/deb/tavo_${ARCH}.deb"
 
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v7
