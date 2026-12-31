@@ -37,7 +37,7 @@ pub fn run_check() -> Result<()> {
         if input_ok {
             format!("{readable_events} readable event device(s)")
         } else {
-            "none readable (add user to `input` group and log out/in)".to_string()
+            "none readable (check udev rule 70-tavo-uinput.rules and run `sudo udevadm trigger --subsystem-match=input`)".to_string()
         },
     );
 
@@ -50,7 +50,7 @@ pub fn run_check() -> Result<()> {
         if uinput_ok {
             "writable".to_string()
         } else {
-            "not writable (check udev rule 99-tavo-uinput.rules and `input` group)".to_string()
+            "not writable (check udev rule 70-tavo-uinput.rules and run `sudo udevadm trigger --subsystem-match=misc --sysname-match=uinput`)".to_string()
         },
     );
 

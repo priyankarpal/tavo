@@ -29,7 +29,7 @@ mkdir -p \
     "$STAGE_DIR/etc/xdg/autostart"
 
 install -m 0755 "$BIN_PATH" "$STAGE_DIR/usr/bin/tavo"
-install -m 0644 "$ROOT_DIR/packaging/deb/99-tavo-uinput.rules" "$STAGE_DIR/etc/udev/rules.d/99-tavo-uinput.rules"
+install -m 0644 "$ROOT_DIR/packaging/deb/70-tavo-uinput.rules" "$STAGE_DIR/etc/udev/rules.d/70-tavo-uinput.rules"
 install -m 0644 "$ROOT_DIR/packaging/deb/tavo-uinput.conf" "$STAGE_DIR/etc/modules-load.d/tavo-uinput.conf"
 install -m 0644 "$ROOT_DIR/packaging/deb/tavo.desktop" "$STAGE_DIR/etc/xdg/autostart/tavo.desktop"
 
