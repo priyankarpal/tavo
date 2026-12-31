@@ -130,6 +130,19 @@ gpg --batch --yes --export -o "$REPO_DIR/tavo.gpg" "$GPG_KEY_ID"
 # Ensure GitHub Pages serves dotfiles/raw files cleanly without Jekyll.
 touch "$REPO_DIR/.nojekyll"
 
+# Write a one-line APT installer script served at ${BASE_URL}/install.sh.
+cat > "$REPO_DIR/install.sh" <<EOF
+#!/bin/sh
+set -eu
+
+mkdir -p /etc/apt/keyrings
+curl -fsSL "${BASE_URL}/tavo.gpg" | tee /etc/apt/keyrings/tavo.gpg > /dev/null
+echo "deb [signed-by=/etc/apt/keyrings/tavo.gpg] ${BASE_URL} ${SUITE} ${COMPONENT}" > /etc/apt/sources.list.d/tavo.list
+apt-get update
+apt-get install -y tavo
+EOF
+chmod 0755 "$REPO_DIR/install.sh"
+
 # Write a minimal landing page with install instructions.
 cat > "$REPO_DIR/index.html" <<EOF
 <!doctype html>
@@ -146,9 +159,7 @@ cat > "$REPO_DIR/index.html" <<EOF
 <body>
   <h1>Tavo APT Repository</h1>
   <p>Install Tavo on Debian/Ubuntu:</p>
-  <pre><code>curl -fsSL ${BASE_URL}/tavo.gpg | sudo tee /etc/apt/keyrings/tavo.gpg &gt; /dev/null
-echo "deb [signed-by=/etc/apt/keyrings/tavo.gpg] ${BASE_URL} ${SUITE} ${COMPONENT}" | sudo tee /etc/apt/sources.list.d/tavo.list &gt; /dev/null
-sudo apt update &amp;&amp; sudo apt install tavo</code></pre>
+  <pre><code>curl -fsSL ${BASE_URL}/install.sh | sudo sh</code></pre>
 </body>
 </html>
 EOF

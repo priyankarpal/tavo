@@ -19,10 +19,20 @@ Typing is slower than talking, and most dictation tools either send your voice t
 ### Via APT (recommended)
 
 ```bash
+curl -fsSL https://priyankarpal.github.io/tavo/install.sh | sudo sh
+```
+
+<details>
+<summary>Manual APT setup</summary>
+
+```bash
+sudo mkdir -p /etc/apt/keyrings
 curl -fsSL https://priyankarpal.github.io/tavo/tavo.gpg | sudo tee /etc/apt/keyrings/tavo.gpg > /dev/null
 echo "deb [signed-by=/etc/apt/keyrings/tavo.gpg] https://priyankarpal.github.io/tavo stable main" | sudo tee /etc/apt/sources.list.d/tavo.list > /dev/null
 sudo apt update && sudo apt install tavo
 ```
+
+</details>
 
 Afterwards, updates arrive with `sudo apt update && sudo apt upgrade`.
 
