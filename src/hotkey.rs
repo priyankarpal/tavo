@@ -105,7 +105,8 @@ pub fn spawn_hotkey_listener(
     hold_ms: u64,
     tx: Sender<HotkeyEvent>,
 ) -> Result<()> {
-    let initial = scan_keyboards()?;
+    let mut initial = HashMap::new();
+    scan_keyboards(&mut initial)?;
     if initial.is_empty() {
         return Err(anyhow!(
             "no readable keyboard devices in /dev/input/event* (check udev rule 70-tavo-uinput.rules)"
@@ -131,19 +132,9 @@ fn listener_loop(
 
     loop {
         let now = Instant::now();
-        if let Some(ev) = fsm.tick(now)
-            && tx.send(ev).is_err()
-        {
-            return;
-        }
-
         if now.duration_since(last_scan) >= rescan_interval {
             last_scan = now;
-            if let Ok(found) = scan_keyboards() {
-                for (path, dev) in found {
-                    devices.entry(path).or_insert(dev);
-                }
-            }
+            let _ = scan_keyboards(&mut devices);
         }
 
         let mut dead = Vec::new();
@@ -171,19 +162,24 @@ fn listener_loop(
             devices.remove(&path);
         }
 
+        if let Some(ev) = fsm.tick(Instant::now())
+            && tx.send(ev).is_err()
+        {
+            return;
+        }
+
         thread::sleep(Duration::from_millis(10));
     }
 }
 
-fn scan_keyboards() -> Result<HashMap<PathBuf, Device>> {
-    let mut out = HashMap::new();
+fn scan_keyboards(devices: &mut HashMap<PathBuf, Device>) -> Result<()> {
     let entries = fs::read_dir("/dev/input").context("failed to read /dev/input")?;
     for entry in entries.flatten() {
         let path = entry.path();
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
-        if !name.starts_with("event") {
+        if !name.starts_with("event") || devices.contains_key(&path) {
             continue;
         }
         let Ok(dev) = open_nonblocking(&path) else {
@@ -199,9 +195,9 @@ fn scan_keyboards() -> Result<HashMap<PathBuf, Device>> {
         {
             continue;
         }
-        out.insert(path, dev);
+        devices.insert(path, dev);
     }
-    Ok(out)
+    Ok(())
 }
 
 fn is_keyboard(dev: &Device) -> bool {

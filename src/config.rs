@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_HOTKEY: &str = "KEY_RIGHTCTRL";
 pub const DEFAULT_HOLD_MS: u64 = 200;
 pub const DEFAULT_TYPE_DELAY_MS: u64 = 2;
-pub const DEFAULT_IDLE_UNLOAD_SECS: u64 = 300;
+pub const DEFAULT_IDLE_UNLOAD_SECS: u64 = 60;
 pub const DEFAULT_MODEL_DIR: &str = "/usr/lib/tavo/models";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
