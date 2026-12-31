@@ -19,7 +19,7 @@ Typing is slower than talking, and most dictation tools either send your voice t
 Download the latest `.deb` file from the [Releases](../../releases) page and install it:
 
 ```bash
-sudo apt install ./tavo_0.1.0_amd64.deb
+sudo apt install ./tavo_0.1.1_amd64.deb
 ```
 
 No logout required — Tavo starts automatically right after install and every time you sign in.

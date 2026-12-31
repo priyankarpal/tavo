@@ -1,6 +1,6 @@
 [package]
 name = "tavo"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Local-only push-to-talk dictation daemon for GNOME on Wayland"
