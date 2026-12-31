@@ -101,10 +101,10 @@ pub fn run_check() -> Result<()> {
 
     if ok_all {
         println!("\nAll checks passed.");
+        Ok(())
     } else {
-        println!("\nSome checks failed. See messages above.");
+        anyhow::bail!("Some checks failed. See messages above.");
     }
-    Ok(())
 }
 
 fn report(ok: bool, label: &str, detail: String) {

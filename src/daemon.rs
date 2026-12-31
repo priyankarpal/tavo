@@ -42,7 +42,7 @@ pub fn run_daemon() -> Result<()> {
         cfg.hotkey, cfg.hold_ms, cfg.type_delay_ms
     );
 
-    let mut active_capture: Option<AudioCapture> = None;
+    let mut active_capture: Option<(AudioCapture, bool)> = None;
 
     while let Ok(event) = hk_rx.recv() {
         match event {
@@ -54,7 +54,7 @@ pub fn run_daemon() -> Result<()> {
                     inf_clone.push_audio(chunk);
                 }) {
                     Ok(cap) => {
-                        active_capture = Some(cap);
+                        active_capture = Some((cap, live_cfg.debug_log));
                         if live_cfg.audio_cue {
                             feedback::play_cue(true);
                         }
@@ -66,13 +66,13 @@ pub fn run_daemon() -> Result<()> {
                 }
             }
             HotkeyEvent::Cancel => {
-                if let Some(cap) = active_capture.take() {
+                if let Some((cap, _)) = active_capture.take() {
                     let _ = cap.stop();
                 }
                 inference.cancel();
             }
             HotkeyEvent::Finish => {
-                let Some(cap) = active_capture.take() else {
+                let Some((cap, debug_log_enabled)) = active_capture.take() else {
                     continue;
                 };
                 let live_cfg = Config::load().unwrap_or_else(|_| cfg.clone());
@@ -93,7 +93,7 @@ pub fn run_daemon() -> Result<()> {
                     continue;
                 }
 
-                if live_cfg.debug_log
+                if debug_log_enabled
                     && let Err(err) = debug_log::write_utterance(&samples, &text)
                 {
                     eprintln!("tavo warning: failed to write debug log: {err}");
