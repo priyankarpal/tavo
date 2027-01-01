@@ -1,0 +1,91 @@
+# Maintainer: joshi-kaushal (https://github.com/joshi-kaushal)
+
+pkgname=tavo
+pkgver=0.1.4
+pkgrel=1
+pkgdesc='Offline push-to-talk dictation for Wayland using TinyASR'
+arch=('x86_64')
+url='https://github.com/priyankarpal/tavo'
+# Tavo and the model pack, the pinned tinyasr crate, and Silero VAD.
+license=('Apache-2.0' 'GPL-3.0-or-later' 'MIT')
+depends=('glibc' 'libgcc' 'libxkbcommon' 'pipewire-audio' 'systemd' 'which')
+makedepends=('cargo' 'jq')
+optdepends=(
+  'pipewire-pulse: PulseAudio compatibility when parec is installed'
+  'wl-clipboard: paste characters missing from the active keyboard layout'
+)
+
+_modelrev=0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+_models=(en-ru-uk.tzf silero_vad.onnx tinypar.tpar)
+_silerorev=446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4
+source=(
+  "$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
+  "silero-vad-$_silerorev.LICENSE::https://raw.githubusercontent.com/snakers4/silero-vad/$_silerorev/LICENSE"
+)
+noextract=()
+for _model in "${_models[@]}"; do
+  _archive="tinyasr-$_modelrev-$_model.gz"
+  source+=("$_archive::https://huggingface.co/TelegramMessenger/TinyASR/resolve/$_modelrev/models/$_model.gz")
+  noextract+=("$_archive")
+done
+# These hashes cover the downloads. scripts/fetch-models.sh checks the unpacked files.
+sha256sums=(
+  'fdd5e4bd99b7ddf8ca54edb0a4042ad2dfa88732574f0e448ca24941f0f92969'
+  '2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b'
+  '5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53'
+  '4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13'
+  'cc84c450dd4e4fd84932e09f1e4154cced22ce2026a2e949d26ceeca072a4d50'
+)
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  mkdir -p models
+  local model
+  for model in "${_models[@]}"; do
+    gzip -dc "$srcdir/tinyasr-$_modelrev-$model.gz" > "models/$model"
+  done
+  ./scripts/fetch-models.sh ./models
+
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target host-tuple
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  # Let makepkg split out debug symbols when requested.
+  export CARGO_PROFILE_RELEASE_STRIP=none
+  cargo build --release --frozen
+
+  # Collect notices only for the dependencies selected for this platform.
+  cargo metadata --frozen --format-version 1 --filter-platform host-tuple > metadata.json
+  jq -r '.packages[] | select(.source != null) | .manifest_path' metadata.json > manifests.txt
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target CARGO_PROFILE_RELEASE_STRIP=none
+  # Exercise the real models with silence, without accessing a microphone.
+  env -u TAVO_TEST_WAV cargo test --release --frozen -- --include-ignored
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 target/release/tavo "$pkgdir/usr/bin/tavo"
+  install -Dm644 -t "$pkgdir/usr/lib/tavo/models" "${_models[@]/#/models/}"
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/user" packaging/deb/tavo.service
+  install -Dm644 -t "$pkgdir/usr/lib/modules-load.d" packaging/deb/tavo-uinput.conf
+
+  # Raw keyboard access affects the whole session. Leave the rule inactive.
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" packaging/deb/70-tavo-uinput.rules
+
+  local licenses="$pkgdir/usr/share/licenses/$pkgname" manifest crate
+  install -Dm644 -t "$licenses" LICENSE
+  install -Dm644 "$srcdir/silero-vad-$_silerorev.LICENSE" "$licenses/Silero-VAD.LICENSE"
+  while IFS= read -r manifest; do
+    crate=${manifest%/*}
+    find "$crate" -maxdepth 1 -type f \
+      \( -name 'LICENSE*' -o -name 'NOTICE*' -o -name COPYING -o -name UNLICENSE \) \
+      -exec install -Dm644 -t "$licenses/${crate##*/}" {} +
+  done < manifests.txt
+}
