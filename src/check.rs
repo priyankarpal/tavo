@@ -5,6 +5,7 @@ use std::process::Command;
 
 use anyhow::Result;
 
+use crate::audio::input;
 use crate::config::Config;
 
 pub fn run_check() -> Result<()> {
@@ -63,6 +64,16 @@ pub fn run_check() -> Result<()> {
         "Audio capture",
         format!("parec={has_parec}, pw-record={has_pw_record}"),
     );
+    if audio_ok {
+        match input::available() {
+            Some(true) => report(true, "Microphone", "input available".into()),
+            Some(false) => {
+                ok_all = false;
+                report(false, "Microphone", input::HELP.into());
+            }
+            None => println!("[WARN] Microphone: could not query PulseAudio or PipeWire"),
+        }
+    }
 
     let model_dir = &cfg.model_dir;
     let asr_file = find_file_with_ext(model_dir, "tzf");

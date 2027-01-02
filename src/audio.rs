@@ -4,12 +4,14 @@ use std::thread::{self, JoinHandle};
 
 use anyhow::{Context, Result, anyhow};
 
+pub mod input;
+
 const CHUNK_SAMPLES: usize = 1600;
 const CHUNK_BYTES: usize = CHUNK_SAMPLES * 2;
 
 pub struct AudioCapture {
     child: Child,
-    reader: Option<JoinHandle<Vec<i16>>>,
+    reader: JoinHandle<Vec<i16>>,
 }
 
 impl AudioCapture {
@@ -62,20 +64,21 @@ impl AudioCapture {
             })
             .context("failed to spawn audio reader thread")?;
 
-        Ok(Self {
-            child,
-            reader: Some(reader),
-        })
+        Ok(Self { child, reader })
     }
 
-    pub fn stop(mut self) -> Vec<i16> {
+    pub fn stop(mut self) -> Result<Vec<i16>> {
+        // Spawning a recorder can succeed even if it cannot open the input.
+        let status = self.child.try_wait();
         let _ = self.child.kill();
         let _ = self.child.wait();
-        if let Some(handle) = self.reader.take() {
-            handle.join().unwrap_or_default()
-        } else {
-            Vec::new()
+        let samples = self.reader.join();
+        if status?.is_some() {
+            return Err(anyhow!(
+                "The recorder stopped unexpectedly. Check your microphone and sound settings."
+            ));
         }
+        samples.map_err(|_| anyhow!("audio reader stopped unexpectedly"))
     }
 }
 

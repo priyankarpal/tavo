@@ -2,7 +2,7 @@ use std::sync::mpsc;
 
 use anyhow::Result;
 
-use crate::audio::AudioCapture;
+use crate::audio::{AudioCapture, input};
 use crate::config::Config;
 use crate::debug_log;
 use crate::feedback;
@@ -47,6 +47,10 @@ pub fn run_daemon() -> Result<()> {
     while let Ok(event) = hk_rx.recv() {
         match event {
             HotkeyEvent::Start => {
+                if input::available() == Some(false) {
+                    feedback::notify_error("Microphone unavailable", input::HELP);
+                    continue;
+                }
                 let live_cfg = Config::load().unwrap_or_else(|_| cfg.clone());
                 inference.start();
                 let inf_clone = inference.clone();
@@ -76,7 +80,14 @@ pub fn run_daemon() -> Result<()> {
                     continue;
                 };
                 let live_cfg = Config::load().unwrap_or_else(|_| cfg.clone());
-                let samples = cap.stop();
+                let samples = match cap.stop() {
+                    Ok(samples) => samples,
+                    Err(err) => {
+                        inference.cancel();
+                        feedback::notify_error("Tavo audio capture failed", &err.to_string());
+                        continue;
+                    }
+                };
                 if live_cfg.audio_cue {
                     feedback::play_cue(false);
                 }
